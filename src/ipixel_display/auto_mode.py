@@ -347,8 +347,8 @@ class AutoModeOrchestrator:
                 await asyncio.sleep(1)
     
     async def display_trains(self):
-        """Display train departure board."""
-        from .trains_app import create_train_display_image, PREDEFINED_ROUTES
+        """Display train departure board with scrolling animation."""
+        from .trains_app import create_train_display_image, PREDEFINED_ROUTES, _build_calling_text_from_dep
         
         from_code, to_code, _ = PREDEFINED_ROUTES[AUTO_TRAIN_ROUTE_INDEX]
         
@@ -357,37 +357,57 @@ class AutoModeOrchestrator:
             await asyncio.sleep(5)
             return
         
-        img = create_train_display_image(
-            self.trains_data,
-            from_code,
-            to_code,
-            scroll_offset=0
+        # Build the calling text to calculate scroll length
+        base_calling_text = _build_calling_text_from_dep(
+            self.trains_data[0], 
+            f"{from_code.upper()} TO {to_code.upper()}"
         )
         
-        with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
-            img.save(tmp.name, format="BMP")
-            tmp_path = tmp.name
+        # Calculate scroll parameters
+        scroll_window = 18
+        scroll_len = len(base_calling_text) + scroll_window
+        scroll_frames = scroll_len if scroll_len > scroll_window else 1
+        frame_sleep = 0.2
         
-        try:
-            await self.client.send_image(tmp_path)
-        finally:
-            os.unlink(tmp_path)
-    
-    async def display_trains_priority(self):
-        """Display trains for 60 seconds (priority mode)."""
-        await self.display_trains()
+        # Animate the scrolling for the duration
+        scroll_offset = 0
+        start_time = asyncio.get_event_loop().time()
         
-        for _ in range(TRAINS_DISPLAY_DURATION):
-            # Check for CRITICAL priority
+        while asyncio.get_event_loop().time() - start_time < TRAINS_DISPLAY_DURATION:
+            # Check for interrupts
             if self.is_envoyer_deploying():
                 return
-            
-            # Check for quit
             if self.keyboard and self.keyboard.get_key() == 'QUIT':
                 self.running = False
                 return
             
-            await asyncio.sleep(1)
+            # Create frame with current scroll offset
+            img = create_train_display_image(
+                self.trains_data,
+                from_code,
+                to_code,
+                calling_text=base_calling_text,
+                scroll_offset=scroll_offset if scroll_frames > 1 else 0,
+                scroll_window=scroll_window,
+            )
+            
+            with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
+                img.save(tmp.name, format="BMP")
+                tmp_path = tmp.name
+            
+            try:
+                await self.client.send_image(tmp_path)
+            finally:
+                os.unlink(tmp_path)
+            
+            # Advance scroll offset
+            scroll_offset = (scroll_offset + 1) % (scroll_frames if scroll_frames > 1 else 1)
+            
+            await asyncio.sleep(frame_sleep)
+    
+    async def display_trains_priority(self):
+        """Display trains for 60 seconds (priority mode)."""
+        await self.display_trains()
     
     def format_quote(self, quote: Dict) -> str:
         """Format quote with author."""
@@ -430,9 +450,13 @@ class AutoModeOrchestrator:
         if self.verbose:
             print(f"[Auto] Mode {mode} duration: {duration}s")
         
-        # Football handles its own timing and interrupts
+        # Football and Trains handle their own timing and interrupts
         if mode == "football":
             await self.display_all_football_matches()
+            return False
+        
+        if mode == "trains":
+            await self.display_trains()
             return False
         
         # Render the mode
