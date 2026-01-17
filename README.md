@@ -30,7 +30,17 @@ cd ipixel-display
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -e .
+
+# Install required CLI tools for auto mode
+pip install -e ../envoyer_monitor -e ../train_times -e ../football_data
 ```
+
+**Note**: Auto mode requires three companion CLI tools:
+- `envoyer-monitor` - Deployment status monitoring
+- `train-times` - UK train departure information
+- `football-data` - Premier League match data
+
+These are separate projects that must be installed alongside ipixel-display.
 
 ## Usage
 
