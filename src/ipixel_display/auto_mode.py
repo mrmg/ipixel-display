@@ -52,3 +52,13 @@ class AutoModeOrchestrator:
         """
         self.client = client
         self.verbose = verbose
+        self.running = False
+        self.current_mode = None
+        self.logo_index = 0
+        self.logos: List[Path] = []
+        self.envoyer_data: Optional[Dict] = None
+        self.football_data: Optional[List[Dict]] = None
+        self.trains_data: Optional[List[Dict]] = None
+        self.quote_data: Optional[Dict] = None
+        self.last_train_delay_state: Optional[str] = None
+        self.keyboard: Optional[AsyncKeyboardInput] = None
