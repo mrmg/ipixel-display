@@ -21,7 +21,19 @@ WebSocket-based menu system for iPIXEL LED displays using pypixelcolor.
 ```bash
 cd ipixel-display
 pipx install --editable .
+
+# Install required CLI tools for auto mode
+pipx inject ipixel-display ../envoyer_monitor
+pipx inject ipixel-display ../train_times
+pipx inject ipixel-display ../football_data
 ```
+
+**Note**: Auto mode requires three companion CLI tools:
+- `envoyer-monitor` - Deployment status monitoring
+- `train-times` - UK train departure information
+- `football-data` - Premier League match data
+
+These are injected into the same pipx environment to ensure all dependencies are available.
 
 ### Using venv (Local development)
 
