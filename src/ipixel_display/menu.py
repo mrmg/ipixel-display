@@ -8,6 +8,7 @@ from .runner_game import RunnerGame
 from .envoyer_app import EnvoyerApp
 from .football_app import FootballApp
 from .trains_app import TrainsApp
+from .quote_app import QuoteApp
 
 
 class MenuItem:
@@ -42,6 +43,7 @@ class MenuSystem:
                 MenuItem("football_demo", "<demo>", "00ff00"),
             ]),
             MenuItem("trains", "<train>", "0000ff"),
+            MenuItem("quote", "<quote>", "ffff00"),
         ])
         
         games_menu = MenuItem("games", "<games>", "ff00ff", children=[
@@ -50,7 +52,7 @@ class MenuSystem:
             MenuItem("runner", "<runner>", "ff8800"),
         ])
         
-        auto_menu = MenuItem("auto", "<AUTO>", "ff00ff")
+        auto_menu = MenuItem("auto", "<auto>", "ff66ff")
         
         self.items: List[MenuItem] = [data_menu, games_menu, auto_menu]
         
@@ -146,6 +148,10 @@ class MenuSystem:
             await self.display_current()
         elif current_item.name == "trains":
             app = TrainsApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            await self.display_current()
+        elif current_item.name == "quote":
+            app = QuoteApp(self.client, verbose=self.verbose)
             await app.run(keyboard)
             await self.display_current()
         elif current_item.name == "auto":
