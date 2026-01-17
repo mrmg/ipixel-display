@@ -76,6 +76,9 @@ class AutoModeOrchestrator:
         
         while self.running:
             try:
+                if self.verbose:
+                    print(f"[Auto] Starting poll cycle...", flush=True)
+                
                 # Fetch all data in parallel
                 results = await asyncio.gather(
                     asyncio.to_thread(envoyer_app.get_envoyer_status),
@@ -87,15 +90,32 @@ class AutoModeOrchestrator:
                     return_exceptions=True
                 )
                 
+                if self.verbose:
+                    print(f"[Auto] Poll results received:")
+                    for i, result in enumerate(results):
+                        source = ["Envoyer", "Football", "Trains", "Quote"][i]
+                        if isinstance(result, Exception):
+                            print(f"  {source}: ERROR - {type(result).__name__}: {result}")
+                        else:
+                            print(f"  {source}: {type(result).__name__} = {result}")
+                
                 # Update cached data (only if not exception)
                 if not isinstance(results[0], Exception) and results[0] is not None:
                     self.envoyer_data = results[0]
+                    if self.verbose:
+                        print(f"[Auto] Updated envoyer_data")
                 if not isinstance(results[1], Exception) and results[1] is not None:
                     self.football_data = results[1]
+                    if self.verbose:
+                        print(f"[Auto] Updated football_data ({len(results[1])} matches)")
                 if not isinstance(results[2], Exception) and results[2] is not None:
                     self.trains_data = results[2]
+                    if self.verbose:
+                        print(f"[Auto] Updated trains_data ({len(results[2])} trains)")
                 if not isinstance(results[3], Exception) and results[3] is not None:
                     self.quote_data = results[3]
+                    if self.verbose:
+                        print(f"[Auto] Updated quote_data")
                 
                 if self.verbose:
                     print(f"[Auto] Poll complete - Envoyer: {bool(self.envoyer_data)}, "
@@ -106,6 +126,8 @@ class AutoModeOrchestrator:
             except Exception as e:
                 if self.verbose:
                     print(f"[Auto] Polling error: {e}")
+                    import traceback
+                    traceback.print_exc()
             
             await asyncio.sleep(POLL_INTERVAL)
     
@@ -439,8 +461,28 @@ class AutoModeOrchestrator:
         self.running = True
         last_train_delay_state = None
         
+        if self.verbose:
+            print("[Auto] Starting auto mode run loop...")
+            print(f"[Auto] self.running = {self.running}")
+        
         # Start background polling
+        if self.verbose:
+            print("[Auto] Creating background polling task...")
         poll_task = asyncio.create_task(self.background_polling())
+        if self.verbose:
+            print(f"[Auto] Polling task created: {poll_task}")
+            print("[Auto] Waiting for initial data poll...")
+        
+        # Wait for initial poll to complete (give it a few seconds)
+        await asyncio.sleep(5)
+        
+        if self.verbose:
+            print(f"[Auto] Initial poll complete. Data status:")
+            print(f"  Envoyer: {bool(self.envoyer_data)}")
+            print(f"  Football: {len(self.football_data) if self.football_data else 0}")
+            print(f"  Trains: {len(self.trains_data) if self.trains_data else 0}")
+            print(f"  Quote: {bool(self.quote_data)}")
+        
         
         try:
             while self.running:
