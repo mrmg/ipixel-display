@@ -50,7 +50,7 @@ class EnvoyerApp:
             return "ffaa00"
         return "ffffff"
 
-    async def wait_with_keyboard(self, keyboard: "AsyncKeyboardInput", duration: float) -> bool:
+    async def wait_with_keyboard(self, keyboard: "AsyncKeyboardInput", duration: float, interrupt_check = None) -> bool:
         elapsed = 0.0
         step = 0.1
         while self.running and elapsed < duration:
@@ -58,11 +58,13 @@ class EnvoyerApp:
             if key == "QUIT":
                 self.running = False
                 return False
+            if interrupt_check and interrupt_check():
+                return False
             await asyncio.sleep(step)
             elapsed += step
         return self.running
 
-    async def display_once(self, status_data: Optional[Dict[str, str]] = None, keyboard: Optional["AsyncKeyboardInput"] = None) -> int:
+    async def display_once(self, status_data: Optional[Dict[str, str]] = None, keyboard: Optional["AsyncKeyboardInput"] = None, interrupt_check = None) -> int:
         """
         Display Envoyer status once.
         
@@ -70,6 +72,7 @@ class EnvoyerApp:
             status_data: Status dict with keys: release_version, commit, author, message, status.
                         If None, fetches fresh data.
             keyboard: Optional keyboard input handler for interrupt checking.
+            interrupt_check: Optional callable that returns True if should interrupt
         
         Returns:
             Duration in seconds that the status was displayed.
@@ -86,7 +89,7 @@ class EnvoyerApp:
                 color="ff0000",
             )
             if keyboard:
-                await self.wait_with_keyboard(keyboard, 10)
+                await self.wait_with_keyboard(keyboard, 10, interrupt_check)
             else:
                 await asyncio.sleep(10)
             return 10
@@ -114,7 +117,7 @@ class EnvoyerApp:
             color=color,
         )
         if keyboard:
-            if not await self.wait_with_keyboard(keyboard, 30):
+            if not await self.wait_with_keyboard(keyboard, 30, interrupt_check):
                 return 30
         else:
             await asyncio.sleep(30)
@@ -128,7 +131,7 @@ class EnvoyerApp:
             color=color,
         )
         if keyboard:
-            if not await self.wait_with_keyboard(keyboard, 30):
+            if not await self.wait_with_keyboard(keyboard, 30, interrupt_check):
                 return 60
         else:
             await asyncio.sleep(30)

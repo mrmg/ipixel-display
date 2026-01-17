@@ -306,7 +306,8 @@ class FootballApp:
         self,
         match: Dict,
         keyboard: Optional[AsyncKeyboardInput] = None,
-        duration: float = 15.0
+        duration: float = 15.0,
+        interrupt_check = None
     ) -> int:
         """
         Display a single football match score.
@@ -315,6 +316,7 @@ class FootballApp:
             match: Match dict with keys: home_team, away_team, home_score, away_score, minute
             keyboard: Optional keyboard input handler for interrupt checking.
             duration: How long to display in seconds (default: 15)
+            interrupt_check: Optional callable that returns True if should interrupt
         
         Returns:
             Duration in seconds that the match was displayed.
@@ -358,10 +360,12 @@ class FootballApp:
         iterations = int(duration * 10)
         for _ in range(iterations):
             if keyboard and keyboard.get_key() == "QUIT":
-                return duration
+                return int(duration)
+            if interrupt_check and interrupt_check():
+                return int(duration)
             await asyncio.sleep(0.1)
         
-        return duration
+        return int(duration)
     
     async def run_demo(self, keyboard: AsyncKeyboardInput):
         """Run demo mode with fixed scores cycling through matches."""

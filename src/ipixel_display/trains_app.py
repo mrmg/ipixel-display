@@ -403,7 +403,8 @@ class TrainsApp:
         to_station: str,
         departures: Optional[List[Dict]] = None,
         keyboard: Optional[AsyncKeyboardInput] = None,
-        duration: float = 60.0
+        duration: float = 60.0,
+        interrupt_check = None
     ) -> int:
         """
         Display train departures once with scrolling animation.
@@ -414,6 +415,7 @@ class TrainsApp:
             departures: List of departure dicts. If None, fetches fresh data.
             keyboard: Optional keyboard input handler for interrupt checking.
             duration: How long to display in seconds (default: 60)
+            interrupt_check: Optional callable that returns True if should interrupt
         
         Returns:
             Actual duration displayed in seconds.
@@ -430,13 +432,15 @@ class TrainsApp:
                 color="ff0000"
             )
             if keyboard:
-                for _ in range(int(duration * 10)):
+                for i in range(int(duration * 10)):
                     if keyboard.get_key() == "QUIT":
-                        return duration
+                        return int(duration)
+                    if interrupt_check and interrupt_check():
+                        return int(i * 0.1)
                     await asyncio.sleep(0.1)
             else:
                 await asyncio.sleep(duration)
-            return duration
+            return int(duration)
         
         base_calling_text = _build_calling_text_from_dep(
             departures[0],
@@ -473,6 +477,9 @@ class TrainsApp:
                     pass
             
             if keyboard and keyboard.get_key() == "QUIT":
+                return int(elapsed)
+            
+            if interrupt_check and interrupt_check():
                 return int(elapsed)
             
             scroll_offset = (scroll_offset + 1) % (scroll_frames if scroll_frames > 1 else 1)

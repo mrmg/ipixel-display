@@ -155,16 +155,22 @@ class AutoModeOrchestrator:
         return False
     
     def get_train_delay_state(self) -> Optional[str]:
-        """Get a hash string of current train delay state."""
+        """Get a hash string of current train delay state.
+        
+        Only tracks which trains are delayed/cancelled, not exact delay amounts.
+        This prevents re-triggering priority mode when delay minutes tick down.
+        """
         if not self.has_train_delays():
             return None
         
         delayed = []
         for train in self.trains_data:
+            dest = train.get('destination', 'UNK')
             if train.get("is_cancelled"):
-                delayed.append(f"{train.get('destination', 'UNK')}:CANCELLED")
+                delayed.append(f"{dest}:CANCELLED")
             elif train.get("delay_minutes", 0) > 0:
-                delayed.append(f"{train.get('destination', 'UNK')}:{train['delay_minutes']}min")
+                # Only track that train is delayed, not exact minutes
+                delayed.append(f"{dest}:DELAYED")
         
         return "|".join(sorted(delayed))
     
@@ -221,7 +227,7 @@ class AutoModeOrchestrator:
     
     async def display_envoyer(self):
         """Display Envoyer status using EnvoyerApp.display_once()."""
-        await self.envoyer_app.display_once(status_data=self.envoyer_data, keyboard=self.keyboard)
+        await self.envoyer_app.display_once(status_data=self.envoyer_data, keyboard=self.keyboard, interrupt_check=None)
     
     async def display_envoyer_priority(self):
         """Loop Envoyer display while deploying."""
@@ -232,7 +238,7 @@ class AutoModeOrchestrator:
     
     async def render_football_match(self, match: Dict):
         """Render a single football match score using FootballApp.display_once()."""
-        await self.football_app.display_once(match, keyboard=self.keyboard, duration=FOOTBALL_PER_MATCH_DURATION)
+        await self.football_app.display_once(match, keyboard=self.keyboard, duration=FOOTBALL_PER_MATCH_DURATION, interrupt_check=self.is_envoyer_deploying)
     
     async def display_all_football_matches(self):
         """Display all football matches sequentially."""
@@ -246,7 +252,7 @@ class AutoModeOrchestrator:
                 self.running = False
                 return
             
-            await self.football_app.display_once(match, keyboard=self.keyboard, duration=FOOTBALL_PER_MATCH_DURATION)
+            await self.football_app.display_once(match, keyboard=self.keyboard, duration=FOOTBALL_PER_MATCH_DURATION, interrupt_check=self.is_envoyer_deploying)
     
     async def display_trains(self):
         """Display train departure board using TrainsApp.display_once()."""
@@ -259,7 +265,8 @@ class AutoModeOrchestrator:
             to_code,
             departures=self.trains_data,
             keyboard=self.keyboard,
-            duration=TRAINS_DISPLAY_DURATION
+            duration=TRAINS_DISPLAY_DURATION,
+            interrupt_check=self.is_envoyer_deploying
         )
     
     async def display_trains_priority(self):
@@ -337,16 +344,23 @@ class AutoModeOrchestrator:
                 
                 # Priority 2: Train delays (only if state changed)
                 current_delay_state = self.get_train_delay_state()
+                if self.verbose:
+                    print(f"[Auto] Train delay check: current={current_delay_state}, last={last_train_delay_state}")
+                
                 if current_delay_state and current_delay_state != last_train_delay_state:
                     if self.verbose:
                         print(f"[Auto] PRIORITY 2: Train delays changed - {current_delay_state}")
                     last_train_delay_state = current_delay_state
                     await self.display_trains_priority()
                     await self.animate_logo_transition()
+                    if self.verbose:
+                        print("[Auto] Train priority display complete, continuing to normal cycle")
                     continue
                 
                 # Clear delay state if no longer delayed
                 if not current_delay_state:
+                    if self.verbose and last_train_delay_state is not None:
+                        print("[Auto] Train delays cleared")
                     last_train_delay_state = None
                 
                 # Normal cycle
