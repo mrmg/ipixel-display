@@ -50,7 +50,9 @@ class MenuSystem:
             MenuItem("runner", "<runner>", "ff8800"),
         ])
         
-        self.items: List[MenuItem] = [data_menu, games_menu]
+        auto_menu = MenuItem("auto", "<AUTO>", "ff00ff")
+        
+        self.items: List[MenuItem] = [data_menu, games_menu, auto_menu]
         
     def get_current_menu(self) -> List[MenuItem]:
         if self.menu_stack:
@@ -145,6 +147,11 @@ class MenuSystem:
         elif current_item.name == "trains":
             app = TrainsApp(self.client, verbose=self.verbose)
             await app.run(keyboard)
+            await self.display_current()
+        elif current_item.name == "auto":
+            from .auto_mode import AutoModeOrchestrator
+            orchestrator = AutoModeOrchestrator(self.client, verbose=self.verbose)
+            await orchestrator.run(keyboard)
             await self.display_current()
         else:
             await self.client.send_text(
