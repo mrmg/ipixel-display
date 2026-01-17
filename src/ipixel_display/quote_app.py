@@ -30,43 +30,60 @@ class QuoteApp:
         duration = (pixels / SCROLL_SPEED) + 2  # Add 2s padding
         return int(duration)
     
+    async def display_quote(self, quote_data: Dict = None, keyboard: AsyncKeyboardInput = None) -> int:
+        """
+        Display a single quote.
+        
+        Args:
+            quote_data: Quote dict with 'content' and 'author'. If None, fetches a new quote.
+            keyboard: Optional keyboard input handler for interrupt checking.
+        
+        Returns:
+            Duration in seconds that the quote was displayed.
+        """
+        if quote_data is None:
+            if self.verbose:
+                print("[Quote] Fetching quote...")
+            quote_data = await fetch_quote()
+            if self.verbose:
+                print(f"[Quote] Got: {quote_data}")
+        
+        quote_text = self.format_quote(quote_data)
+        duration = self.estimate_scroll_duration(quote_text)
+        
+        if self.verbose:
+            print(f"[Quote] Displaying for {duration}s")
+        
+        await self.client.send_text(
+            quote_text, 
+            animation=1, 
+            speed=SCROLL_SPEED,
+            color="00ffff", 
+            font="CUSONG"
+        )
+        
+        for _ in range(duration):
+            if keyboard:
+                key = keyboard.get_key()
+                if key == 'QUIT':
+                    return duration
+            
+            await asyncio.sleep(1)
+        
+        return duration
+    
     async def run(self, keyboard: AsyncKeyboardInput):
         """Main run loop - continuously display new quotes."""
         self.running = True
         
         while self.running:
-            # Fetch a new quote
-            if self.verbose:
-                print("[Quote] Fetching quote...")
+            await self.display_quote(keyboard=keyboard)
             
-            quote_data = await fetch_quote()
+            if not self.running:
+                return
             
-            if self.verbose:
-                print(f"[Quote] Got: {quote_data}")
-            
-            quote_text = self.format_quote(quote_data)
-            duration = self.estimate_scroll_duration(quote_text)
-            
-            if self.verbose:
-                print(f"[Quote] Displaying for {duration}s")
-            
-            # Display the quote
-            await self.client.send_text(
-                quote_text, 
-                animation=1, 
-                speed=SCROLL_SPEED,
-                color="00ffff", 
-                font="CUSONG"
-            )
-            
-            # Wait for scroll to complete (with quit checking)
-            for _ in range(duration):
-                key = keyboard.get_key()
-                if key == 'QUIT':
-                    self.running = False
-                    return
-                
-                await asyncio.sleep(1)
-            
-            # Brief pause before fetching next quote
             await asyncio.sleep(2)
+            
+            if keyboard.get_key() == 'QUIT':
+                self.running = False
+                return

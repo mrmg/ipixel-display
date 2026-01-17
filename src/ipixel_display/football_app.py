@@ -302,6 +302,67 @@ class FootballApp:
         ]
         self.current_demo_index = 0
     
+    async def display_once(
+        self,
+        match: Dict,
+        keyboard: Optional[AsyncKeyboardInput] = None,
+        duration: float = 15.0
+    ) -> int:
+        """
+        Display a single football match score.
+        
+        Args:
+            match: Match dict with keys: home_team, away_team, home_score, away_score, minute
+            keyboard: Optional keyboard input handler for interrupt checking.
+            duration: How long to display in seconds (default: 15)
+        
+        Returns:
+            Duration in seconds that the match was displayed.
+        """
+        home_team = match.get("home_team", "???")
+        away_team = match.get("away_team", "???")
+        home_score = match.get("home_score", 0)
+        away_score = match.get("away_score", 0)
+        minute = match.get("minute", 0)
+        
+        home_color = get_team_color_hex(home_team)
+        away_color = get_team_color_hex(away_team)
+        
+        score_img = create_score_image(
+            home_team,
+            away_team,
+            home_score,
+            away_score,
+            minute,
+            home_color,
+            away_color
+        )
+        
+        import tempfile
+        import os
+        with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
+            score_img.save(tmp.name, format='BMP')
+            tmp_path = tmp.name
+        
+        try:
+            await self.client.send_image(tmp_path)
+        except Exception as e:
+            if self.verbose:
+                print(f"Error sending score image: {e}", file=sys.stderr)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except:
+                pass
+        
+        iterations = int(duration * 10)
+        for _ in range(iterations):
+            if keyboard and keyboard.get_key() == "QUIT":
+                return duration
+            await asyncio.sleep(0.1)
+        
+        return duration
+    
     async def run_demo(self, keyboard: AsyncKeyboardInput):
         """Run demo mode with fixed scores cycling through matches."""
         self.running = True

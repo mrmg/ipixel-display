@@ -397,6 +397,90 @@ class TrainsApp:
         self.in_route_selection = True
         self.custom_route_input = ""
 
+    async def display_once(
+        self,
+        from_station: str,
+        to_station: str,
+        departures: Optional[List[Dict]] = None,
+        keyboard: Optional[AsyncKeyboardInput] = None,
+        duration: float = 60.0
+    ) -> int:
+        """
+        Display train departures once with scrolling animation.
+        
+        Args:
+            from_station: Origin station code (e.g., "PAD")
+            to_station: Destination station code (e.g., "TWY")
+            departures: List of departure dicts. If None, fetches fresh data.
+            keyboard: Optional keyboard input handler for interrupt checking.
+            duration: How long to display in seconds (default: 60)
+        
+        Returns:
+            Actual duration displayed in seconds.
+        """
+        if departures is None:
+            departures = get_train_departures(from_station, to_station, num_trains=3)
+        
+        if not departures:
+            await self.client.send_text(
+                "No trains",
+                animation=0,
+                speed=0,
+                font="CUSONG",
+                color="ff0000"
+            )
+            if keyboard:
+                for _ in range(int(duration * 10)):
+                    if keyboard.get_key() == "QUIT":
+                        return duration
+                    await asyncio.sleep(0.1)
+            else:
+                await asyncio.sleep(duration)
+            return duration
+        
+        base_calling_text = _build_calling_text_from_dep(
+            departures[0],
+            f"{from_station.upper()} TO {to_station.upper()}"
+        )
+        scroll_window = 18
+        scroll_len = len(base_calling_text) + scroll_window
+        scroll_frames = scroll_len if scroll_len > scroll_window else 1
+        scroll_offset = 0
+        
+        frame_sleep = 0.2
+        elapsed = 0.0
+        
+        while elapsed < duration:
+            img = create_train_display_image(
+                departures,
+                from_station,
+                to_station,
+                calling_text=base_calling_text,
+                scroll_offset=scroll_offset if scroll_frames > 1 else 0,
+                scroll_window=scroll_window,
+            )
+            
+            with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
+                img.save(tmp.name, format='BMP')
+                tmp_path = tmp.name
+            
+            try:
+                await self.client.send_image(tmp_path)
+            finally:
+                try:
+                    os.unlink(tmp_path)
+                except FileNotFoundError:
+                    pass
+            
+            if keyboard and keyboard.get_key() == "QUIT":
+                return int(elapsed)
+            
+            scroll_offset = (scroll_offset + 1) % (scroll_frames if scroll_frames > 1 else 1)
+            await asyncio.sleep(frame_sleep)
+            elapsed += frame_sleep
+        
+        return int(elapsed)
+
     async def run(self, keyboard: AsyncKeyboardInput):
         self.running = True
         self.in_route_selection = True

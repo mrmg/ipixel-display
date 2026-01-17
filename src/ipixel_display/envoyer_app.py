@@ -62,6 +62,88 @@ class EnvoyerApp:
             elapsed += step
         return self.running
 
+    async def display_once(self, status_data: Optional[Dict[str, str]] = None, keyboard: Optional["AsyncKeyboardInput"] = None) -> int:
+        """
+        Display Envoyer status once.
+        
+        Args:
+            status_data: Status dict with keys: release_version, commit, author, message, status.
+                        If None, fetches fresh data.
+            keyboard: Optional keyboard input handler for interrupt checking.
+        
+        Returns:
+            Duration in seconds that the status was displayed.
+        """
+        if status_data is None:
+            status_data = self.get_envoyer_status()
+        
+        if not status_data:
+            await self.client.send_text(
+                "Error: Cannot fetch status",
+                animation=0,
+                speed=0,
+                font="CUSONG",
+                color="ff0000",
+            )
+            if keyboard:
+                await self.wait_with_keyboard(keyboard, 10)
+            else:
+                await asyncio.sleep(10)
+            return 10
+        
+        release_version = status_data["release_version"]
+        status = status_data["status"]
+        commit = status_data["commit"]
+        author = status_data["author"]
+        message = status_data["message"]
+        
+        scrolling_text = f"{release_version} / {commit}: {author}: {message}: {status}"
+        color = self.get_status_color(status)
+        
+        if status != self.last_status:
+            if self.verbose:
+                print(f"Status changed: {self.last_status} -> {status}")
+            self.last_status = status
+        
+        # Display static version
+        await self.client.send_text(
+            release_version,
+            animation=0,
+            speed=0,
+            font="CUSONG",
+            color=color,
+        )
+        if keyboard:
+            if not await self.wait_with_keyboard(keyboard, 30):
+                return 30
+        else:
+            await asyncio.sleep(30)
+        
+        # Display scrolling text
+        await self.client.send_text(
+            scrolling_text,
+            animation=1,
+            speed=50,
+            font="CUSONG",
+            color=color,
+        )
+        if keyboard:
+            if not await self.wait_with_keyboard(keyboard, 30):
+                return 60
+        else:
+            await asyncio.sleep(30)
+        
+        # Display static version again
+        await self.client.send_text(
+            release_version,
+            animation=0,
+            speed=0,
+            font="CUSONG",
+            color=color,
+        )
+        
+        return 60
+
     async def run(self, keyboard):
         self.running = True
 
@@ -75,60 +157,7 @@ class EnvoyerApp:
 
         try:
             while self.running:
-                status_data = self.get_envoyer_status()
-
-                if status_data:
-                    release_version = status_data["release_version"]
-                    status = status_data["status"]
-                    commit = status_data["commit"]
-                    author = status_data["author"]
-                    message = status_data["message"]
-
-                    scrolling_text = f"{release_version} / {commit}: {author}: {message}: {status}"
-                    color = self.get_status_color(status)
-
-                    if status != self.last_status:
-                        if self.verbose:
-                            print(f"Status changed: {self.last_status} -> {status}")
-                        self.last_status = status
-
-                    await self.client.send_text(
-                        release_version,
-                        animation=0,
-                        speed=0,
-                        font="CUSONG",
-                        color=color,
-                    )
-                    if not await self.wait_with_keyboard(keyboard, 30):
-                        break
-
-                    await self.client.send_text(
-                        scrolling_text,
-                        animation=1,
-                        speed=50,
-                        font="CUSONG",
-                        color=color,
-                    )
-                    if not await self.wait_with_keyboard(keyboard, 30):
-                        break
-
-                    await self.client.send_text(
-                        release_version,
-                        animation=0,
-                        speed=0,
-                        font="CUSONG",
-                        color=color,
-                    )
-                else:
-                    await self.client.send_text(
-                        "Error: Cannot fetch status",
-                        animation=0,
-                        speed=0,
-                        font="CUSONG",
-                        color="ff0000",
-                    )
-                    if not await self.wait_with_keyboard(keyboard, 10):
-                        break
+                await self.display_once(keyboard=keyboard)
 
         except KeyboardInterrupt:
             pass
