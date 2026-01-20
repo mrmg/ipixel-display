@@ -149,9 +149,8 @@ class ClockApp:
         if self.verbose:
             print(f"[Clock] Displaying for {duration}s")
 
-        # Select a style if not already selected
-        if self.style is None:
-            self._select_random_style()
+        # Always select a fresh random style for variety
+        self._select_random_style()
 
         start_time = time.time()
 
@@ -188,9 +187,6 @@ class ClockApp:
     async def run(self, keyboard: AsyncKeyboardInput):
         """Main run loop - continuously display clock with random style."""
         self.running = True
-
-        # Select a random style for this session
-        self._select_random_style()
 
         try:
             while self.running:
