@@ -4,7 +4,6 @@ Handles demo mode and live Premier League match display.
 """
 
 import asyncio
-import subprocess
 import sys
 from typing import Optional, Dict, List, Tuple
 from pathlib import Path
@@ -13,31 +12,45 @@ from PIL import Image
 
 from .websocket_client import WebSocketDisplayClient
 from .input_handler import AsyncKeyboardInput
+from .display_utils import show_loading_screen, responsive_wait, run_subprocess_async
 
-# Team colors from football_data formatter
+# Team colors - keys match API shortName values
 TEAM_COLORS = {
     "Arsenal": "red",
     "Aston Villa": "purple",
     "Bournemouth": "red",
     "Brentford": "red",
-    "Brighton": "blue",
+    "Brighton Hove": "blue",  # API shortName
+    "Brighton": "blue",       # Fallback
     "Burnley": "purple",
     "Chelsea": "blue",
     "Crystal Palace": "blue",
     "Everton": "blue",
     "Fulham": "white",
     "Liverpool": "red",
-    "Luton Town": "orange",
-    "Manchester City": "blue",
-    "Manchester United": "red",
-    "Newcastle United": "black",
-    "Nottingham Forest": "red",
-    "Sheffield United": "red",
-    "Tottenham Hotspur": "white",
-    "Wolverhampton Wanderers": "gold",
+    "Luton": "orange",        # API shortName
+    "Luton Town": "orange",   # Fallback
+    "Man City": "blue",       # API shortName
+    "Manchester City": "blue", # Fallback
+    "Man United": "red",      # API shortName
+    "Manchester United": "red", # Fallback
+    "Newcastle": "black",     # API shortName
+    "Newcastle United": "black", # Fallback
+    "Nott'm Forest": "red",   # API shortName
+    "Nottingham Forest": "red", # Fallback
+    "Sheffield Utd": "red",   # API shortName
+    "Sheffield United": "red", # Fallback
+    "Tottenham": "white",     # API shortName
+    "Tottenham Hotspur": "white", # Fallback
+    "Wolves": "gold",         # API shortName
+    "Wolverhampton Wanderers": "gold", # Fallback
     "Southampton": "red",
-    "West Ham United": "purple",
-    "Ipswich Town": "blue",
+    "West Ham": "purple",     # API shortName
+    "West Ham United": "purple", # Fallback
+    "Ipswich": "blue",        # API shortName
+    "Ipswich Town": "blue",   # Fallback
+    "Leicester": "blue",      # API shortName
+    "Leicester City": "blue", # Fallback
 }
 
 # Short names for teams > 14 characters (displayed with max 14 chars)
@@ -105,8 +118,8 @@ def load_font_map() -> dict:
     
     font_map = {}
     
-    chars_row1 = "1234567890ABCDEFGHIJK"
-    chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&"
+    chars_row1 = "1234567890ABCDEFGHIJK</%"
+    chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&>\\-"
     
     all_chars = [
         (chars_row1, 0),
@@ -265,25 +278,24 @@ def create_score_image(home_team: str, away_team: str, home_score: int, away_sco
     return img
 
 
-def get_live_pl_matches() -> List[Dict]:
-    """Fetch live Premier League matches using subprocess."""
+async def get_live_pl_matches() -> List[Dict]:
+    """Fetch live Premier League matches asynchronously without blocking the event loop."""
     try:
-        result = subprocess.run(
+        import json
+        # Non-blocking subprocess call - allows quit detection during fetch
+        returncode, stdout, stderr = await run_subprocess_async(
             ["football-data", "--competition", "PL", "--status", "IN_PLAY", "--format", "json"],
-            capture_output=True,
-            text=True,
-            timeout=10
+            timeout=10.0
         )
-        
-        if result.returncode == 0 and result.stdout.strip():
-            import json
-            matches = json.loads(result.stdout)
+
+        if returncode == 0 and stdout.strip():
+            matches = json.loads(stdout)
             if isinstance(matches, list):
                 return matches
             elif isinstance(matches, dict) and "matches" in matches:
                 return matches["matches"]
         return []
-    except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
+    except (json.JSONDecodeError, FileNotFoundError) as e:
         print(f"Error fetching live matches: {e}", file=sys.stderr)
         return []
 
@@ -321,15 +333,16 @@ class FootballApp:
         Returns:
             Duration in seconds that the match was displayed.
         """
-        home_team = match.get("home_team", "???")
-        away_team = match.get("away_team", "???")
+        # Use short names for display and color lookup (matches TEAM_COLORS keys)
+        home_team = match.get("home_team_short") or match.get("home_team", "???")
+        away_team = match.get("away_team_short") or match.get("away_team", "???")
         home_score = match.get("home_score", 0)
         away_score = match.get("away_score", 0)
         minute = match.get("minute", 0)
-        
+
         home_color = get_team_color_hex(home_team)
         away_color = get_team_color_hex(away_team)
-        
+
         score_img = create_score_image(
             home_team,
             away_team,
@@ -360,6 +373,7 @@ class FootballApp:
         iterations = int(duration * 10)
         for _ in range(iterations):
             if keyboard and keyboard.get_key() == "QUIT":
+                self.running = False
                 return int(duration)
             if interrupt_check and interrupt_check():
                 return int(duration)
@@ -427,7 +441,7 @@ class FootballApp:
         
         while self.running:
             # Poll for live matches every 60 seconds
-            matches = get_live_pl_matches()
+            matches = await get_live_pl_matches()
             
             if not matches:
                 # No live games - show "NO LIVE"
@@ -454,13 +468,14 @@ class FootballApp:
             for match in matches:
                 if not self.running:
                     break
-                
-                home_team = match.get("home_team", "???")
-                away_team = match.get("away_team", "???")
+
+                # Use short names for display and color lookup (matches TEAM_COLORS keys)
+                home_team = match.get("home_team_short") or match.get("home_team", "???")
+                away_team = match.get("away_team_short") or match.get("away_team", "???")
                 home_score = match.get("home_score", 0)
                 away_score = match.get("away_score", 0)
                 minute = match.get("minute", 0)
-                
+
                 home_color = get_team_color_hex(home_team)
                 away_color = get_team_color_hex(away_team)
                 
@@ -504,11 +519,15 @@ class FootballApp:
                     await asyncio.sleep(0.1)
     
     async def run(self, keyboard: AsyncKeyboardInput, mode: str = "demo"):
-        """Run the football app in specified mode."""
+        """Run the football app in specified mode with instant loading feedback."""
         self.mode = mode
         self.running = True
-        
+
         try:
+            # Show loading screen IMMEDIATELY before any operations
+            await show_loading_screen(self.client, "Football")
+            await asyncio.sleep(0.5)
+
             if mode == "demo":
                 await self.run_demo(keyboard)
             else:
