@@ -5,21 +5,13 @@ from .base import ClockStyle, WIDTH, HEIGHT, BLACK, WHITE
 
 
 class TextClock(ClockStyle):
-    """Displays time with digits spelled as words."""
+    """Displays time with numbers spelled as words (TWENTY THREE : FIFTY SEVEN)."""
 
-    # Word mapping for digits
-    DIGIT_WORDS = {
-        '0': 'ZERO',
-        '1': 'ONE',
-        '2': 'TWO',
-        '3': 'THREE',
-        '4': 'FOUR',
-        '5': 'FIVE',
-        '6': 'SIX',
-        '7': 'SEVEN',
-        '8': 'EIGHT',
-        '9': 'NINE',
-    }
+    # Word mapping for numbers 0-59
+    ONES = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE']
+    TEENS = ['TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN',
+             'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN']
+    TENS = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY']
 
     # Colors
     HOUR_COLOR = (255, 200, 100)   # Warm gold for hours
@@ -29,37 +21,67 @@ class TextClock(ClockStyle):
     def name(self) -> str:
         return "Text"
 
-    def _time_to_words(self, hour: int, minute: int) -> tuple[str, str]:
-        """Convert time to word representations."""
-        h_str = f"{hour:02d}"
-        m_str = f"{minute:02d}"
+    def _number_to_words(self, n: int) -> str:
+        """Convert a number 0-59 to words."""
+        if n == 0:
+            return ""  # On the hour - show nothing
+        elif n < 10:
+            return f"OH {self.ONES[n]}"
+        elif n < 20:
+            return self.TEENS[n - 10]
+        else:
+            tens = n // 10
+            ones = n % 10
+            if ones == 0:
+                return self.TENS[tens]
+            else:
+                return f"{self.TENS[tens]} {self.ONES[ones]}"
 
-        hour_words = f"{self.DIGIT_WORDS[h_str[0]]} {self.DIGIT_WORDS[h_str[1]]}"
-        minute_words = f"{self.DIGIT_WORDS[m_str[0]]} {self.DIGIT_WORDS[m_str[1]]}"
-
-        return hour_words, minute_words
+    def _hour_to_words(self, h: int) -> str:
+        """Convert hour 0-23 to words."""
+        if h == 0:
+            return "MIDNIGHT"
+        elif h < 10:
+            return self.ONES[h]
+        elif h < 20:
+            return self.TEENS[h - 10]
+        else:
+            tens = h // 10
+            ones = h % 10
+            if ones == 0:
+                return self.TENS[tens]
+            else:
+                return f"{self.TENS[tens]} {self.ONES[ones]}"
 
     def render(self, hour: int, minute: int, second: int) -> Image.Image:
         img = self.create_base_image(BLACK)
 
-        hour_words, minute_words = self._time_to_words(hour, minute)
+        hour_words = self._hour_to_words(hour)
+        minute_words = self._number_to_words(minute)
 
-        # Calculate positions - two lines centered
         hour_width = self.get_text_width(hour_words)
-        minute_width = self.get_text_width(minute_words)
 
-        # Line 1: Hours at y=2
-        hour_x = (WIDTH - hour_width) // 2
-        self.render_text(img, hour_words, hour_x, 2, self.HOUR_COLOR)
+        if minute_words:
+            # Two lines - hour on top, minutes below
+            minute_width = self.get_text_width(minute_words)
 
-        # Line 2: Minutes at y=12
-        minute_x = (WIDTH - minute_width) // 2
-        self.render_text(img, minute_words, minute_x, 12, self.MINUTE_COLOR)
+            # Line 1: Hours at y=2
+            hour_x = (WIDTH - hour_width) // 2
+            self.render_text(img, hour_words, hour_x, 2, self.HOUR_COLOR)
 
-        # Subtle colon indicator between lines - blinks with seconds
-        if second % 2 == 0:
-            pixels = img.load()
-            colon_x = WIDTH // 2
-            pixels[colon_x, 9] = (80, 80, 80)
+            # Line 2: Minutes at y=12
+            minute_x = (WIDTH - minute_width) // 2
+            self.render_text(img, minute_words, minute_x, 12, self.MINUTE_COLOR)
+
+            # Subtle colon indicator between lines - blinks with seconds
+            if second % 2 == 0:
+                pixels = img.load()
+                colon_x = WIDTH // 2
+                pixels[colon_x, 9] = (80, 80, 80)
+        else:
+            # On the hour - just show hour centered vertically
+            hour_x = (WIDTH - hour_width) // 2
+            hour_y = (HEIGHT - 5) // 2  # Center vertically
+            self.render_text(img, hour_words, hour_x, hour_y, self.HOUR_COLOR)
 
         return img
