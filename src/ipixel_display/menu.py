@@ -2,13 +2,20 @@ import asyncio
 from typing import List, Optional
 from .websocket_client import WebSocketDisplayClient
 from .input_handler import AsyncKeyboardInput
+from .single_pixel_app import SinglePixelApp
 from .snake_game import SnakeGame
 from .life_game import LifeGame
 from .runner_game import RunnerGame
+from .quiz_game import QuizGame
 from .envoyer_app import EnvoyerApp
 from .football_app import FootballApp
 from .trains_app import TrainsApp
 from .quote_app import QuoteApp
+from .focus_time_app import FocusTimeApp
+from .ai_quota_app import AIQuotaApp
+from .weather_app import WeatherApp
+from .clock_app import ClockApp
+from .char_display_app import CharDisplayApp
 
 
 class MenuItem:
@@ -29,32 +36,55 @@ class MenuItem:
 
 
 class MenuSystem:
-    def __init__(self, client: WebSocketDisplayClient, verbose: bool = False):
+    def __init__(self, client: WebSocketDisplayClient, verbose: bool = False, demo_mode: bool = False):
         self.client = client
         self.verbose = verbose
+        self.demo_mode = demo_mode
         self.current_index = 0
         self.menu_stack: List[List[MenuItem]] = []  # Stack of menu levels
-        
-        # Create nested menu structure
-        data_menu = MenuItem("data", "<data>", "00ffff", children=[
-            MenuItem("envoyer", "<envoy>", "ff0000"),
-            MenuItem("football", "<foot>", "00ff00", children=[
-                MenuItem("football_live", "<live>", "ff0000"),
-                MenuItem("football_demo", "<demo>", "00ff00"),
-            ]),
-            MenuItem("trains", "<train>", "0000ff"),
-            MenuItem("quote", "<quote>", "ffff00"),
-        ])
-        
-        games_menu = MenuItem("games", "<games>", "ff00ff", children=[
-            MenuItem("snake", "<snake>", "ffff00"),
-            MenuItem("life", "<life>", "00ffff"),
-            MenuItem("runner", "<runner>", "ff8800"),
-        ])
-        
-        auto_menu = MenuItem("auto", "<auto>", "ff66ff")
-        
-        self.items: List[MenuItem] = [data_menu, games_menu, auto_menu]
+
+        if demo_mode:
+            # Demo mode: Flat menu showing development journey
+            self.items: List[MenuItem] = [
+                MenuItem("pixel", "<pixel>", "ff0000"),
+                MenuItem("snake", "<snake>", "ffff00"),
+                MenuItem("quote", "<quote>", "ffff00"),
+                MenuItem("envoyer", "<envoy>", "ff0000"),
+                MenuItem("chars", "<char>", "ffffff"),
+                MenuItem("football_demo", "<foot>", "00ff00"),
+                MenuItem("runner", "<runner>", "ff8800"),
+                MenuItem("trains", "<train>", "0000ff"),
+            ]
+        else:
+            # Create nested menu structure
+            work_menu = MenuItem("work", "<work>", "ff0000", children=[
+                MenuItem("envoyer", "<envoy>", "ff0000"),
+                MenuItem("aiquota", "<ai>", "ff8c00"),
+                MenuItem("focus", "<focus>", "00bfff"),
+                MenuItem("quote", "<quote>", "ffff00"),
+            ])
+
+            info_menu = MenuItem("info", "<info>", "00ffff", children=[
+                MenuItem("weather", "<wthr>", "87ceeb"),
+                MenuItem("clock", "<clock>", "c0c0c0"),
+                MenuItem("trains", "<train>", "0000ff"),
+                MenuItem("football", "<foot>", "00ff00", children=[
+                    MenuItem("football_live", "<live>", "ff0000"),
+                    MenuItem("football_demo", "<demo>", "00ff00"),
+                ]),
+                MenuItem("chars", "<char>", "ffffff"),
+            ])
+
+            games_menu = MenuItem("games", "<game>", "ff00ff", children=[
+                MenuItem("snake", "<snake>", "ffff00"),
+                MenuItem("life", "<life>", "00ffff"),
+                MenuItem("runner", "<runner>", "ff8800"),
+                MenuItem("quiz", "<quiz>", "ff00ff"),
+            ])
+
+            auto_menu = MenuItem("auto", "<auto>", "ff66ff")
+
+            self.items: List[MenuItem] = [work_menu, info_menu, games_menu, auto_menu]
         
     def get_current_menu(self) -> List[MenuItem]:
         if self.menu_stack:
@@ -122,43 +152,87 @@ class MenuSystem:
     async def launch_app(self, keyboard):
         current_item = self.get_current_item()
         
-        if current_item.name == "snake":
+        if current_item.name == "pixel":
+            app = SinglePixelApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "snake":
             game = SnakeGame(self.client)
             await game.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "life":
             game = LifeGame(self.client, verbose=self.verbose)
             await game.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "runner":
             game = RunnerGame(self.client, verbose=self.verbose)
             await game.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "quiz":
+            game = QuizGame(self.client, verbose=self.verbose)
+            await game.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "envoyer":
             app = EnvoyerApp(self.client, verbose=self.verbose)
             await app.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "football_demo":
             app = FootballApp(self.client, verbose=self.verbose)
             await app.run(keyboard, mode="demo")
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "football_live":
             app = FootballApp(self.client, verbose=self.verbose)
             await app.run(keyboard, mode="live")
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "trains":
             app = TrainsApp(self.client, verbose=self.verbose)
             await app.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "quote":
             app = QuoteApp(self.client, verbose=self.verbose)
             await app.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "focus":
+            app = FocusTimeApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "aiquota":
+            app = AIQuotaApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "weather":
+            app = WeatherApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "clock":
+            app = ClockApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "chars":
+            app = CharDisplayApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
         elif current_item.name == "auto":
             from .auto_mode import AutoModeOrchestrator
             orchestrator = AutoModeOrchestrator(self.client, verbose=self.verbose)
             await orchestrator.run(keyboard)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
         else:
             await self.client.send_text(
                 f"Launch {current_item.name}",
@@ -168,12 +242,35 @@ class MenuSystem:
                 color="ffffff"
             )
             await asyncio.sleep(2)
-            await self.display_current()
+            if not self.demo_mode:
+                await self.display_current()
     
     async def run(self):
         keyboard = AsyncKeyboardInput()
         await keyboard.start()
         
+        # In demo mode, auto-launch first app and cycle through
+        if self.demo_mode:
+            try:
+                while True:
+                    current_app = self.get_current_item().name
+                    await self.launch_app(keyboard)
+                    # When app exits (user pressed 'q'), check if it was trains
+                    if current_app == "trains":
+                        if self.verbose:
+                            print("Demo mode: trains finished, exiting session")
+                        break
+                    # Otherwise, move to next item
+                    self.navigate_right()
+                    if self.verbose:
+                        print(f"Demo mode: cycling to {self.get_current_item().name}")
+            except KeyboardInterrupt:
+                pass
+            finally:
+                await keyboard.stop()
+            return
+        
+        # Normal mode: show menu
         await self.display_current()
         
         try:

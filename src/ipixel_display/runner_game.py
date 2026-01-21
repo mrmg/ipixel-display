@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import List, Tuple
 from PIL import Image
 from .websocket_client import WebSocketDisplayClient
+from .display_utils import show_loading_screen
 
 WIDTH = 64
 HEIGHT = 20
@@ -39,8 +40,8 @@ class RunnerGame:
         img = Image.open(path)
         pixels = img.load()
         font_map = {}
-        chars_row1 = "1234567890ABCDEFGHIJK"
-        chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&"
+        chars_row1 = "1234567890ABCDEFGHIJK</%"
+        chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&>\\-"
         all_chars = [(chars_row1, 0), (chars_row2, 5)]
         for chars, start_y in all_chars:
             for i, char in enumerate(chars):
@@ -196,6 +197,10 @@ class RunnerGame:
             await asyncio.sleep(0.05)
 
     async def run(self, keyboard):
+        # Show loading screen
+        await show_loading_screen(self.client, "Runner")
+        await asyncio.sleep(0.5)
+        
         self._reset()
         while self.running:
             key = keyboard.get_key()

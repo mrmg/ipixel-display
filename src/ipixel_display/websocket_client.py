@@ -161,6 +161,27 @@ class WebSocketDisplayClient:
         
         return result
     
+    async def clear_screen(self):
+        """Clear the screen by sending a blank black image."""
+        import tempfile
+        import os
+        from PIL import Image
+        
+        # Create blank 64x20 black image
+        img = Image.new('RGB', (64, 20), color=(0, 0, 0))
+        
+        with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
+            img.save(tmp.name, format='BMP')
+            tmp_path = tmp.name
+        
+        try:
+            await self.send_image(tmp_path)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except FileNotFoundError:
+                pass
+    
     def set_log_message(self, message: str):
         """Set a message to display on the reserved log line (ASCII mode only).
         
@@ -176,4 +197,14 @@ class WebSocketDisplayClient:
         return self
     
     async def __aexit__(self, exc_type, exc_val, exc_tb):
+        # Show OFFLINE message before disconnecting
+        try:
+            await self.send_text("OFFLINE", animation=0, color="ff0000")
+            # Give a brief moment for the message to be sent
+            await asyncio.sleep(0.5)
+        except Exception as e:
+            # Don't let errors during cleanup propagate
+            if self.verbose:
+                print(f"Warning: Could not send OFFLINE message: {e}")
+
         await self.disconnect()

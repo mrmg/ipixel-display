@@ -1,5 +1,4 @@
 import asyncio
-import subprocess
 import sys
 import tempfile
 import os
@@ -11,6 +10,9 @@ from PIL import Image
 
 from .websocket_client import WebSocketDisplayClient
 from .input_handler import AsyncKeyboardInput
+from .display_utils import show_loading_screen, responsive_wait, run_subprocess_async
+from .train_times.api import fetch_departures
+from .train_times.formatter import format_departures, get_predefined_template
 
 # Display dimensions
 WIDTH = 64
@@ -57,8 +59,8 @@ def load_font_map() -> dict:
 
     font_map = {}
 
-    chars_row1 = "1234567890ABCDEFGHIJK"
-    chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&"
+    chars_row1 = "1234567890ABCDEFGHIJK</%"
+    chars_row2 = "LMNOPQRSTUVWXYZ:,.!?&>\\-"
 
     all_chars = [
         (chars_row1, 0),
@@ -266,8 +268,9 @@ def create_train_display_image(
                 calling_raw = ", ".join(first_dep.get("calling_at", []))
             elif first_dep.get("calling_at_str"):
                 calling_raw = first_dep.get("calling_at_str", "")
+            calling_raw = f"CALLING AT: {calling_raw}".upper() if calling_raw else f"{from_station.upper()} TO {to_station.upper()}"
 
-        base_calling_text = f"CALLING: {calling_raw}".upper() if calling_raw else f"{from_station.upper()} TO {to_station.upper()}"
+        base_calling_text = calling_raw
         scrolling_text = scroll_window_text(base_calling_text, scroll_offset, scroll_window)
         render_text(img, scrolling_text, 0, calling_y, hex_to_rgb(COLOR_HEX.get("amber", "ffbf00")), font_map)
 
@@ -279,51 +282,38 @@ def create_train_display_image(
     return img
 
 
-def get_train_departures(from_station: str, to_station: str, num_trains: int = 3) -> List[Dict]:
+async def get_train_departures(from_station: str, to_station: str, num_trains: int = 3) -> List[Dict]:
+    """Fetch train departures asynchronously without blocking the event loop."""
     try:
-        result = subprocess.run(
-            [
-                "train-times",
-                "--from", from_station,
-                "--to", to_station,
-                "--num", str(num_trains),
-                "--format", "json",
-                "--force-refresh",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10
+        # Fetch departures using the local API
+        departures = await asyncio.to_thread(
+            fetch_departures,
+            from_station,
+            to_station,
+            num_services=num_trains,
+            force_refresh=True
         )
-
-        if result.returncode == 0 and result.stdout.strip():
-            departures = json.loads(result.stdout)
-            if isinstance(departures, list):
-                return departures
-
-        return []
-
-    except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
+        return departures or []
+    except Exception as e:
         print(f"Error fetching train times: {e}", file=sys.stderr)
         return []
 
 
-def get_train_display_text(from_station: str, to_station: str, num_trains: int = 3) -> str:
+async def get_train_display_text(from_station: str, to_station: str, num_trains: int = 3) -> str:
+    """Fetch train display text asynchronously without blocking the event loop."""
     try:
-        result = subprocess.run(
-            [
-                "train-times",
-                "--from", from_station,
-                "--to", to_station,
-                "--num", str(num_trains),
-                "--format", "led-legacy-duo",
-                "--force-refresh",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10
+        # Fetch departures and format
+        departures = await asyncio.to_thread(
+            fetch_departures,
+            from_station,
+            to_station,
+            num_services=num_trains,
+            force_refresh=True
         )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
+        if departures:
+            template = get_predefined_template("led-legacy-duo")
+            if template:
+                return format_departures(departures, template)
         return "No trains"
     except Exception as e:
         return f"Error: {e}"
@@ -336,7 +326,7 @@ def _build_calling_text_from_dep(dep: Dict, fallback: str) -> str:
     elif dep.get("calling_at_str"):
         calling_raw = dep.get("calling_at_str", "")
     if calling_raw:
-        return f"CALLING: {calling_raw}".upper()
+        return f"CALLING AT: {calling_raw}".upper()
     return fallback
 
 
@@ -421,7 +411,7 @@ class TrainsApp:
             Actual duration displayed in seconds.
         """
         if departures is None:
-            departures = get_train_departures(from_station, to_station, num_trains=3)
+            departures = await get_train_departures(from_station, to_station, num_trains=3)
         
         if not departures:
             await self.client.send_text(
@@ -434,6 +424,7 @@ class TrainsApp:
             if keyboard:
                 for i in range(int(duration * 10)):
                     if keyboard.get_key() == "QUIT":
+                        self.running = False
                         return int(duration)
                     if interrupt_check and interrupt_check():
                         return int(i * 0.1)
@@ -477,11 +468,12 @@ class TrainsApp:
                     pass
             
             if keyboard and keyboard.get_key() == "QUIT":
+                self.running = False
                 return int(elapsed)
-            
+
             if interrupt_check and interrupt_check():
                 return int(elapsed)
-            
+
             scroll_offset = (scroll_offset + 1) % (scroll_frames if scroll_frames > 1 else 1)
             await asyncio.sleep(frame_sleep)
             elapsed += frame_sleep
@@ -494,6 +486,10 @@ class TrainsApp:
         self.route_index = 0
 
         try:
+            # Show loading screen IMMEDIATELY before any data operations
+            await show_loading_screen(self.client, "Trains")
+            await asyncio.sleep(0.5)
+
             while self.running:
                 if self.in_route_selection:
                     await self.show_route_selection(keyboard)
@@ -609,7 +605,7 @@ class TrainsApp:
 
             departures: List[Dict] = last_departures
             if need_refresh:
-                fetched = get_train_departures(from_code, to_code, num_trains=3)
+                fetched = await get_train_departures(from_code, to_code, num_trains=3)
                 if fetched:
                     departures = fetched
                     next_refresh = now + refresh_interval

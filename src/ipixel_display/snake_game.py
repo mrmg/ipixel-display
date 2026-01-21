@@ -3,6 +3,7 @@ import random
 from collections import deque
 from typing import Tuple, Optional
 from .websocket_client import WebSocketDisplayClient
+from .display_utils import show_loading_screen
 
 
 WIDTH = 64
@@ -163,6 +164,13 @@ class SnakeGame:
     async def run(self, keyboard):
         frame_count = 0
         death_pos = None
+        
+        # Show loading screen
+        await show_loading_screen(self.client, "Snake")
+        await asyncio.sleep(0.5)
+        
+        # Clear screen before starting
+        await self.client.clear_screen()
         
         await self.client.set_pixel(self.food[0], self.food[1], "ff8800")
         self.food_drawn = True

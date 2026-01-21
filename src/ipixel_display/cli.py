@@ -37,11 +37,13 @@ async def main_async(args):
         if args.brightness and not ascii_only:
             await client.set_brightness(args.brightness)
         
-        menu = MenuSystem(client, verbose=args.verbose)
-        
+        menu = MenuSystem(client, verbose=args.verbose, demo_mode=args.demo)
+
         print("iPIXEL Display Menu")
         print("===================")
-        if args.ascii and (args.scan or args.device_address):
+        if args.demo:
+            print("Mode: Demo (presentation mode)")
+        elif args.ascii and (args.scan or args.device_address):
             print("Mode: ASCII + Hardware (mirror)")
         elif args.ascii:
             print("Mode: ASCII-only (no hardware)")
@@ -92,7 +94,12 @@ def main():
         action="store_true",
         help="Enable ASCII display mode in terminal"
     )
-    
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Enable demo mode with custom menu for presentations"
+    )
+
     args = parser.parse_args()
     
     # Validate: Need either --ascii, --scan, or --device-address

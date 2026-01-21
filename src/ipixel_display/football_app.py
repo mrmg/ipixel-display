@@ -13,6 +13,7 @@ from PIL import Image
 from .websocket_client import WebSocketDisplayClient
 from .input_handler import AsyncKeyboardInput
 from .display_utils import show_loading_screen, responsive_wait, run_subprocess_async
+from .football_data.api import fetch_matches
 
 # Team colors - keys match API shortName values
 TEAM_COLORS = {
@@ -281,21 +282,15 @@ def create_score_image(home_team: str, away_team: str, home_score: int, away_sco
 async def get_live_pl_matches() -> List[Dict]:
     """Fetch live Premier League matches asynchronously without blocking the event loop."""
     try:
-        import json
-        # Non-blocking subprocess call - allows quit detection during fetch
-        returncode, stdout, stderr = await run_subprocess_async(
-            ["football-data", "--competition", "PL", "--status", "IN_PLAY", "--format", "json"],
-            timeout=10.0
+        # Fetch matches using the local API
+        matches = await asyncio.to_thread(
+            fetch_matches,
+            "PL",
+            status="IN_PLAY",
+            num_matches=10
         )
-
-        if returncode == 0 and stdout.strip():
-            matches = json.loads(stdout)
-            if isinstance(matches, list):
-                return matches
-            elif isinstance(matches, dict) and "matches" in matches:
-                return matches["matches"]
-        return []
-    except (json.JSONDecodeError, FileNotFoundError) as e:
+        return matches or []
+    except Exception as e:
         print(f"Error fetching live matches: {e}", file=sys.stderr)
         return []
 

@@ -1,8 +1,14 @@
 import asyncio
-import subprocess
+import os
+from pathlib import Path
 from typing import Optional, Dict
+from dotenv import load_dotenv
+
 from .websocket_client import WebSocketDisplayClient
 from .input_handler import AsyncKeyboardInput
+from .display_utils import show_loading_screen
+from .envoyer_monitor.api import EnvoyerClient
+from .envoyer_monitor.formatter import format_deployment, get_predefined_template
 
 
 class EnvoyerApp:
@@ -12,29 +18,53 @@ class EnvoyerApp:
         self.running = False
         self.last_status: Optional[str] = None
 
-    def get_envoyer_status(self) -> Optional[Dict[str, str]]:
-        try:
-            result = subprocess.run(
-                ["envoyer-monitor", "--format", "ipixel", "--quiet"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
+        # Load .env
+        env_paths = [
+            Path(".env"),
+            Path.home() / ".env",
+            Path(__file__).resolve().parents[2] / ".env",
+        ]
+        for env_path in env_paths:
+            if env_path.exists():
+                load_dotenv(env_path)
+                break
 
-            if result.returncode == 0 and result.stdout.strip():
-                parts = result.stdout.strip().split(": ")
-                if len(parts) >= 4:
-                    version_commit = parts[0].split(" / ")
-                    if len(version_commit) >= 2:
-                        return {
-                            "release_version": version_commit[0].strip(),
-                            "commit": version_commit[1].strip(),
-                            "author": parts[1].strip(),
-                            "message": parts[2].strip(),
-                            "status": parts[3].strip(),
-                        }
+        token = os.getenv("ENVOYER_TOKEN")
+        project_id = os.getenv("ENVOYER_PROJECT_ID")
+        if token and project_id:
+            self.envoyer_client = EnvoyerClient(token, int(project_id))
+        else:
+            self.envoyer_client = None
+
+    def get_envoyer_status(self) -> Optional[Dict[str, str]]:
+        if not self.envoyer_client:
+            if self.verbose:
+                print("Envoyer client not configured")
             return None
-        except (subprocess.TimeoutExpired, FileNotFoundError, Exception) as exc:
+
+        try:
+            deployment = self.envoyer_client.get_latest_deployment(use_cache=False)
+            if not deployment:
+                return None
+
+            template = get_predefined_template("ipixel")
+            if not template:
+                return None
+
+            output = format_deployment(deployment, template)
+            parts = output.strip().split(": ")
+            if len(parts) >= 4:
+                version_commit = parts[0].split(" / ")
+                if len(version_commit) >= 2:
+                    return {
+                        "release_version": version_commit[0].strip(),
+                        "commit": version_commit[1].strip(),
+                        "author": parts[1].strip(),
+                        "message": parts[2].strip(),
+                        "status": parts[3].strip(),
+                    }
+            return None
+        except Exception as exc:
             if self.verbose:
                 print(f"Error fetching Envoyer status: {exc}")
             return None
@@ -117,10 +147,10 @@ class EnvoyerApp:
             color=color,
         )
         if keyboard:
-            if not await self.wait_with_keyboard(keyboard, 30, interrupt_check):
-                return 30
+            if not await self.wait_with_keyboard(keyboard, 5, interrupt_check):
+                return 5
         else:
-            await asyncio.sleep(30)
+            await asyncio.sleep(5)
         
         # Display scrolling text
         await self.client.send_text(
@@ -132,7 +162,7 @@ class EnvoyerApp:
         )
         if keyboard:
             if not await self.wait_with_keyboard(keyboard, 30, interrupt_check):
-                return 60
+                return 35
         else:
             await asyncio.sleep(30)
         
@@ -145,18 +175,14 @@ class EnvoyerApp:
             color=color,
         )
         
-        return 60
+        return 35
 
     async def run(self, keyboard):
         self.running = True
 
-        await self.client.send_text(
-            "Loading...",
-            animation=0,
-            speed=0,
-            font="CUSONG",
-            color="ffffff",
-        )
+        # Show loading screen IMMEDIATELY with app name
+        await show_loading_screen(self.client, "Envoyer")
+        await asyncio.sleep(0.5)
 
         try:
             while self.running:
