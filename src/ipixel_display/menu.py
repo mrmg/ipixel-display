@@ -16,6 +16,7 @@ from .ai_quota_app import AIQuotaApp
 from .weather_app import WeatherApp
 from .clock_app import ClockApp
 from .char_display_app import CharDisplayApp
+from .drivers_app import DriversApp
 
 
 class MenuItem:
@@ -80,6 +81,7 @@ class MenuSystem:
                 MenuItem("life", "<life>", "00ffff"),
                 MenuItem("runner", "<runner>", "ff8800"),
                 MenuItem("quiz", "<quiz>", "ff00ff"),
+                MenuItem("drivers", "<drive>", "00ff00"),
             ])
 
             auto_menu = MenuItem("auto", "<auto>", "ff66ff")
@@ -175,6 +177,11 @@ class MenuSystem:
         elif current_item.name == "quiz":
             game = QuizGame(self.client, verbose=self.verbose)
             await game.run(keyboard)
+            if not self.demo_mode:
+                await self.display_current()
+        elif current_item.name == "drivers":
+            app = DriversApp(self.client, verbose=self.verbose)
+            await app.run(keyboard)
             if not self.demo_mode:
                 await self.display_current()
         elif current_item.name == "envoyer":

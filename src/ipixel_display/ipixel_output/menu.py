@@ -214,6 +214,40 @@ def launch_snake(brightness: int = 80, verbose: bool = False, use_websocket: boo
         return 0
 
 
+def launch_drivers(brightness: int = 80, verbose: bool = False) -> int:
+    """
+    Launch drivers mode.
+    
+    Args:
+        brightness: LED brightness (1-100)
+        verbose: Show verbose output
+    
+    Returns:
+        Exit code from ipixel-output
+    """
+    try:
+        ipixel_path = get_ipixel_output_path()
+        cmd = [
+            ipixel_path,
+            "--drivers",
+            "--brightness", str(brightness),
+        ]
+        
+        if verbose:
+            cmd.append("--verbose")
+        
+        # Use subprocess.run without capture_output to allow interactive input
+        result = subprocess.run(cmd, env=os.environ.copy())
+        
+        return result.returncode
+    except FileNotFoundError as e:
+        print(f"❌ Error: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\n⏹️  Drivers mode stopped", file=sys.stderr)
+        return 0
+
+
 def menu_football_data() -> bool:
     """
     Football Data submenu.
@@ -424,6 +458,28 @@ def menu_snake() -> bool:
 
 
 
+def menu_drivers() -> bool:
+    """
+    Drivers Mode menu.
+    
+    Returns:
+        True to continue menu loop, False to exit
+    """
+    print("\n🏎️  Drivers Mode")
+    print("   Manage driver sessions and queue\n")
+    print("Controls:")
+    print("  Type name and press Enter to add driver")
+    print("  q - Quit and return to menu\n")
+    
+    try:
+        input("Press Enter to start...")
+        launch_drivers()
+        return True
+    except KeyboardInterrupt:
+        print("\n⏹️  Stopped", file=sys.stderr)
+        return True
+
+
 async def main_menu() -> bool:
     """
     Display main menu and handle selection.
@@ -442,11 +498,12 @@ async def main_menu() -> bool:
     print("2. 🚂 Train Times")
     print("3. 📦 Envoyer Monitor")
     print("4. 🐍 Snake Game")
+    print("5. 🏎️  Drivers Mode")
     print("\nt. 🧪 Test WebSocket Connection")
     print("m. Change display mode")
     print("q. Quit\n")
     
-    choice = input("Select option (1-4, t for test, m for mode, q to quit): ").strip().lower()
+    choice = input("Select option (1-5, t for test, m for mode, q to quit): ").strip().lower()
     
     if choice == 'q':
         return False
@@ -458,6 +515,8 @@ async def main_menu() -> bool:
         return menu_envoyer_monitor()
     elif choice == '4':
         return menu_snake()
+    elif choice == '5':
+        return menu_drivers()
     elif choice == 't':
         return menu_test_websocket()
     elif choice == 'm':

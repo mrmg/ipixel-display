@@ -64,8 +64,14 @@ class AsyncKeyboardInput:
                                         self.last_key = 'RIGHT'
                                     elif arrow_ch == 'D':
                                         self.last_key = 'LEFT'
+                            elif ch == '\r' or ch == '\n':
+                                self.last_key = 'ENTER'
+                            elif ch == '\x7f':  # Backspace
+                                self.last_key = 'BACKSPACE'
                             elif ch == 'q':
                                 self.last_key = 'QUIT'
+                            else:
+                                self.last_key = ch
                         else:
                             await asyncio.sleep(0.01)
                             

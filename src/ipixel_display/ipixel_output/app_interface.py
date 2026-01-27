@@ -6,7 +6,7 @@ Apps return formatted text which the harness sends to the display.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import List, Optional, Union, Sequence
 
 
 class DisplayApp(ABC):
@@ -17,12 +17,12 @@ class DisplayApp(ABC):
         self.description = description
     
     @abstractmethod
-    async def fetch_data(self) -> List[str]:
+    async def fetch_data(self) -> Sequence[Union[str, dict]]:
         """
         Fetch and format data for display.
         
         Returns:
-            List of text lines to display (will be joined with newlines)
+            List of text lines or row configs to display
         """
         pass
     

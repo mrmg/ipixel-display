@@ -1,6 +1,6 @@
 """Snake game app - interactive game."""
 
-from typing import List
+from typing import List, Union, Sequence
 from ..app_interface import DisplayApp
 
 
@@ -11,7 +11,7 @@ class SnakeApp(DisplayApp):
         super().__init__("Snake", "Classic snake game")
         self.game_started = False
     
-    async def fetch_data(self) -> List[str]:
+    async def fetch_data(self) -> Sequence[Union[str, dict]]:
         """Return snake game status."""
         if not self.game_started:
             return ["Press SELECT", "to start Snake"]

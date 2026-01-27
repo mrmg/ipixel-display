@@ -5,7 +5,7 @@ from typing import Optional
 
 class AsyncKeyboardInput:
     def __init__(self):
-        self.last_key = None
+        self._queue = asyncio.Queue()
         self._running = False
         self._task = None
         
@@ -39,24 +39,30 @@ class AsyncKeyboardInput:
                         
                         if ready:
                             ch = sys.stdin.read(1)
+                            key = None
                             if ch == '\x1b':
                                 next_ch = sys.stdin.read(1)
                                 if next_ch == '[':
                                     arrow_ch = sys.stdin.read(1)
                                     if arrow_ch == 'A':
-                                        self.last_key = 'UP'
+                                        key = 'UP'
                                     elif arrow_ch == 'B':
-                                        self.last_key = 'DOWN'
+                                        key = 'DOWN'
                                     elif arrow_ch == 'C':
-                                        self.last_key = 'RIGHT'
+                                        key = 'RIGHT'
                                     elif arrow_ch == 'D':
-                                        self.last_key = 'LEFT'
+                                        key = 'LEFT'
                             elif ch == 'q':
-                                self.last_key = 'QUIT'
+                                key = 'QUIT'
                             elif ch == '\r' or ch == '\n':
-                                self.last_key = 'ENTER'
-                            elif ch.isalnum():
-                                self.last_key = ch.upper()
+                                key = 'ENTER'
+                            elif ch == '\x7f':  # Backspace
+                                key = 'BACKSPACE'
+                            elif ch.isprintable():
+                                key = ch.upper()
+                            
+                            if key:
+                                self._queue.put_nowait(key)
                         else:
                             await asyncio.sleep(0.01)
                             
@@ -67,25 +73,29 @@ class AsyncKeyboardInput:
                 while self._running:
                     if msvcrt.kbhit():
                         ch = msvcrt.getch()
+                        key = None
                         if ch == b'\xe0':
                             arrow_ch = msvcrt.getch()
                             if arrow_ch == b'H':
-                                self.last_key = 'UP'
+                                key = 'UP'
                             elif arrow_ch == b'P':
-                                self.last_key = 'DOWN'
+                                key = 'DOWN'
                             elif arrow_ch == b'M':
-                                self.last_key = 'RIGHT'
+                                key = 'RIGHT'
                             elif arrow_ch == b'K':
-                                self.last_key = 'LEFT'
+                                key = 'LEFT'
                         elif ch == b'q':
-                            self.last_key = 'QUIT'
+                            key = 'QUIT'
                         elif ch == b'\r' or ch == b'\n':
-                            self.last_key = 'ENTER'
-                        elif ch.isalnum():
+                            key = 'ENTER'
+                        elif ch.isprintable():
                             try:
-                                self.last_key = ch.decode().upper()
+                                key = ch.decode().upper()
                             except Exception:
-                                self.last_key = None
+                                pass
+                        
+                        if key:
+                            self._queue.put_nowait(key)
                     else:
                         await asyncio.sleep(0.01)
                         
@@ -93,6 +103,8 @@ class AsyncKeyboardInput:
             print(f"Input handler error: {e}", file=sys.stderr)
     
     def get_key(self) -> Optional[str]:
-        key = self.last_key
-        self.last_key = None
-        return key
+        """Get the next key from the queue (non-blocking)."""
+        try:
+            return self._queue.get_nowait()
+        except asyncio.QueueEmpty:
+            return None

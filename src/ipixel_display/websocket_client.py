@@ -1,5 +1,5 @@
 import asyncio
-from typing import Optional
+from typing import Optional, Union
 from pypixelcolor.lib.device_session import DeviceSession
 from pypixelcolor.commands import send_text as send_text_cmd
 from pypixelcolor.commands import send_image as send_image_cmd
@@ -98,10 +98,10 @@ class WebSocketDisplayClient:
         
         return result
     
-    async def send_image(self, image_path: str):
+    async def send_image(self, image_data: Union[str, bytes]):
         # Update ASCII display if enabled
         if self.ascii_display.enabled:
-            self.ascii_display.load_from_image(image_path)
+            self.ascii_display.load_from_image(image_data)
             self.ascii_display.render()
         
         # Skip hardware in ascii-only mode
@@ -111,13 +111,34 @@ class WebSocketDisplayClient:
         if not self.session:
             raise RuntimeError("Not connected to device")
         
-        result = await self.session.execute_command(
-            send_image_cmd.send_image,
-            image_path
-        )
+        # If data is bytes, we must write to a temp file because pypixelcolor 
+        # commands expect a file path and check .exists()
+        temp_path = None
+        if isinstance(image_data, bytes):
+            import tempfile
+            import os
+            with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
+                tmp.write(image_data)
+                temp_path = tmp.name
+            image_to_send = temp_path
+        else:
+            image_to_send = image_data
+
+        try:
+            result = await self.session.execute_command(
+                send_image_cmd.send_image,
+                image_to_send
+            )
+        finally:
+            if temp_path:
+                try:
+                    import os
+                    os.unlink(temp_path)
+                except Exception:
+                    pass
         
         if self.verbose:
-            print(f"Sent image: {image_path}")
+            print(f"Sent image: {image_data if isinstance(image_data, str) else '<bytes>'}")
         
         return result
     

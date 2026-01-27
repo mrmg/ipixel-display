@@ -1,7 +1,7 @@
 """Envoyer monitor app - displays deployment status."""
 
 import subprocess
-from typing import List
+from typing import List, Union, Sequence
 from ..app_interface import DisplayApp
 
 
@@ -12,7 +12,7 @@ class EnvoyerApp(DisplayApp):
         super().__init__("Envoyer", "Deployment status")
         self.last_data = []
     
-    async def fetch_data(self) -> List[str]:
+    async def fetch_data(self) -> Sequence[Union[str, dict]]:
         """Fetch and format Envoyer data."""
         try:
             result = subprocess.run(

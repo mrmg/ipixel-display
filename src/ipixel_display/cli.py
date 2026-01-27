@@ -4,6 +4,8 @@ import sys
 from .websocket_client import WebSocketDisplayClient
 from .menu import MenuSystem
 from .discovery import find_devices, select_device
+from .drivers_app import DriversApp
+from .input_handler import AsyncKeyboardInput
 
 
 async def main_async(args):
@@ -37,6 +39,16 @@ async def main_async(args):
         if args.brightness and not ascii_only:
             await client.set_brightness(args.brightness)
         
+        if args.drivers:
+            app = DriversApp(client, verbose=args.verbose, session_duration=args.session_duration, grace_duration=args.grace_duration)
+            keyboard = AsyncKeyboardInput()
+            await keyboard.start()
+            try:
+                await app.run(keyboard)
+            finally:
+                await keyboard.stop()
+            return 0
+
         menu = MenuSystem(client, verbose=args.verbose, demo_mode=args.demo)
 
         print("iPIXEL Display Menu")
@@ -79,6 +91,20 @@ def main():
         help="Bluetooth scan timeout in seconds (default: 5.0)"
     )
     parser.add_argument(
+        '--session-duration',
+        type=int,
+        default=300,
+        help='Session duration in seconds for drivers mode (default: 300)'
+    )
+
+    parser.add_argument(
+        '--grace-duration',
+        type=int,
+        default=120,
+        help='Grace duration in seconds when adding a driver to an empty queue (default: 120)'
+    )
+
+    parser.add_argument(
         "--brightness",
         type=int,
         metavar="LEVEL",
@@ -98,6 +124,11 @@ def main():
         "--demo",
         action="store_true",
         help="Enable demo mode with custom menu for presentations"
+    )
+    parser.add_argument(
+        "--drivers",
+        action="store_true",
+        help="Launch Drivers mode directly"
     )
 
     args = parser.parse_args()

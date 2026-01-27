@@ -18,6 +18,7 @@ from .snake import SnakeGame, Direction
 from .input_handler import AsyncKeyboardInput
 from .snake_pixel_renderer import render_snake_game_pixels
 from .websocket_display import snake_game_websocket_loop
+from .apps.drivers_app import DriversApp
 
 
 def read_stdin() -> str:
@@ -317,6 +318,19 @@ async def snake_game_loop(keyboard: AsyncKeyboardInput, client, brightness: int 
         print(f"Game Over! Final Score: {game.score}", file=sys.stderr)
 
 
+async def drivers_app_loop(app: DriversApp, state: DisplayState, keyboard: AsyncKeyboardInput):
+    """Run the drivers app loop."""
+    while True:
+        key = keyboard.get_key()
+        if key:
+            if not await app.handle_input(key):
+                break
+        
+        lines = await app.fetch_data()
+        await state.update(lines)
+        await asyncio.sleep(0.1)
+
+
 async def command_runner(state: DisplayState, command: str, interval: int, refresh_mode: str = "fixed", verbose: bool = False):
     """Run command periodically and update display state.
     
@@ -584,6 +598,25 @@ Examples:
     )
     
     parser.add_argument(
+        '--drivers',
+        action='store_true',
+        help='Run Drivers mode to manage sessions'
+    )
+    
+    parser.add_argument(
+        '--session-duration',
+        type=int,
+        default=300,
+        help='Session duration in seconds for drivers mode (default: 300)'
+    )
+    parser.add_argument(
+        '--grace-duration',
+        type=int,
+        default=120,
+        help='Grace duration in seconds when adding a driver to an empty queue (default: 120)'
+    )
+    
+    parser.add_argument(
         '--ws-uri',
         type=str,
         default=None,
@@ -698,6 +731,41 @@ Examples:
                             await client.disconnect()
                         except:
                             pass
+        
+        try:
+            asyncio.run(main_loop())
+        except KeyboardInterrupt:
+            pass
+        return
+    
+    if args.drivers:
+        if args.verbose:
+            print("Launching Drivers mode...", file=sys.stderr)
+            
+        async def main_loop():
+            keyboard = AsyncKeyboardInput()
+            await keyboard.start()
+            app = DriversApp(session_duration=args.session_duration, grace_duration=getattr(args, 'grace_duration', 120))
+            await app.on_enter()
+            
+            tasks = []
+            tasks.append(asyncio.create_task(display_loop(
+                display_state,
+                brightness=args.brightness,
+                device_address=address or "",
+                duration=args.duration,
+                verbose=args.verbose,
+                terminal_only=terminal_only,
+                frame_delay=0.1
+            )))
+            
+            tasks.append(asyncio.create_task(drivers_app_loop(app, display_state, keyboard)))
+            
+            try:
+                await asyncio.gather(*tasks)
+            finally:
+                await keyboard.stop()
+                await app.on_exit()
         
         try:
             asyncio.run(main_loop())

@@ -2,7 +2,8 @@
 
 import sys
 import os
-from typing import Optional, Tuple
+import io
+from typing import Optional, Tuple, Union
 
 
 # Simple 3x5 bitmap font (subset of common characters)
@@ -390,21 +391,33 @@ class AsciiDisplayAdapter:
             for x in range(self.WIDTH):
                 self.buffer[y][x] = color
     
-    def load_from_image(self, image_path: str):
-        """Load pixel data from an image file.
+    def load_from_image(self, image_data: Union[str, bytes]):
+        """Load pixel data from an image file or bytes.
         
         Args:
-            image_path: Path to image file (should be 64x20)
+            image_data: Path to image file or raw bytes (should be 64x20)
         """
         from PIL import Image
+        import io
         
-        img = Image.open(image_path).convert('RGB')
+        if isinstance(image_data, bytes):
+            img = Image.open(io.BytesIO(image_data)).convert('RGB')
+        else:
+            img = Image.open(image_data).convert('RGB')
+            
         pixels = img.load()
+        if pixels is None:
+            return
+            
         width, height = img.size
         
         for y in range(min(height, self.HEIGHT)):
             for x in range(min(width, self.WIDTH)):
-                self.buffer[y][x] = pixels[x, y]
+                px = pixels[x, y]
+                if isinstance(px, tuple) and len(px) >= 3:
+                    self.buffer[y][x] = (int(px[0]), int(px[1]), int(px[2]))
+                elif isinstance(px, int):
+                    self.buffer[y][x] = (px, px, px)
     
     def set_log_message(self, message: str):
         """Set the message to display on the reserved log line.

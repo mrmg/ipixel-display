@@ -2,7 +2,7 @@
 
 import subprocess
 import json
-from typing import List
+from typing import List, Union, Sequence
 from ..app_interface import DisplayApp
 
 
@@ -13,7 +13,7 @@ class FootballApp(DisplayApp):
         super().__init__("Football", "Live match data")
         self.last_data = []
     
-    async def fetch_data(self) -> List[str]:
+    async def fetch_data(self) -> Sequence[Union[str, dict]]:
         """Fetch and format football data."""
         try:
             result = subprocess.run(
